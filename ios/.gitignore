@@ -59,7 +59,6 @@ ios/.symlinks/
 ios/Flutter/
 ios/Pods/
 ios/Runner.xcworkspace/
-ios/Runner/GoogleService-Info.plist
 macos/.symlinks/
 macos/Pods/
 macos/Runner.xcworkspace/

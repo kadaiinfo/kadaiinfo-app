@@ -23,8 +23,15 @@ class GourmetPage extends StatefulWidget {
 
 class _GourmetPageState extends State<GourmetPage> {
   final String gourmetUrl = 'https://gourmet.kadaiinfo.com/';
-  late final InAppWebViewController _controller;
+
+  /// WebView は再生成されうる（プラットフォームビューの作り直し）ので late final にはしない。
+  InAppWebViewController? _controller;
   final _storage = FlutterSecureStorage();
+
+  /// build のたびに新しい Future を作ると FutureBuilder が waiting に戻り、
+  /// WebView が破棄・再生成されてしまう（キーボード表示などの再ビルドで発生）。
+  /// State のフィールドに固定して 1 度だけ実行する。
+  late final Future<Map<String, String>> _credentialsFuture = _getCredentials();
 
   // 保存されているクレデンシャルを取得
   Future<Map<String, String>> _getCredentials() async {
@@ -103,7 +110,7 @@ class _GourmetPageState extends State<GourmetPage> {
 
   Widget _buildWebView() {
     return FutureBuilder<Map<String, String>>(
-        future: _getCredentials(),
+        future: _credentialsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return Center(child: CircularProgressIndicator());
@@ -135,7 +142,7 @@ class _GourmetPageState extends State<GourmetPage> {
                       try {
                         // 現在長押ししている要素の画像URLを取得
                         var result =
-                            await _controller.evaluateJavascript(source: '''
+                            await _controller?.evaluateJavascript(source: '''
                           (function() {
                             var imgs = document.querySelectorAll('img');
                             for (var i = 0; i < imgs.length; i++) {

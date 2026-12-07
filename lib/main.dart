@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:curved_navigation_bar/curved_navigation_bar.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -86,16 +88,43 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   }
 
   /// **Firebaseの初期化**
+  ///
+  /// iOS では FCM トークンの取得前に APNs デバイストークンが必要で、
+  /// これは OS が非同期に返すため起動直後には揃っていない。
+  /// 通知許可を求めたうえで APNs トークンが来るのを待ってから getToken() を呼ぶ。
   Future<void> _initializeFirebase() async {
-    FirebaseMessaging.instance.getToken().then((String? token) {
-      if (token != null) {
-        saveTokenToFirestore(token);
-      }
-    });
+    final messaging = FirebaseMessaging.instance;
 
-    FirebaseMessaging.instance.onTokenRefresh.listen((String token) {
+    // トークンの更新はいつ来ても拾えるように、先に購読しておく。
+    messaging.onTokenRefresh.listen((String token) {
       saveTokenToFirestore(token);
     });
+
+    await messaging.requestPermission();
+
+    if (!await _waitForApnsToken(messaging)) {
+      // シミュレータや通知拒否時は APNs トークンが取れない。
+      // ここで諦めても、後から届けば onTokenRefresh 側で保存される。
+      return;
+    }
+
+    final String? token = await messaging.getToken();
+    if (token != null) {
+      saveTokenToFirestore(token);
+    }
+  }
+
+  /// APNs トークンが設定されるまで短い間隔でリトライする。
+  /// iOS 以外では getAPNSToken() が null を返すので、その場合は待たずに進む。
+  Future<bool> _waitForApnsToken(FirebaseMessaging messaging) async {
+    if (!Platform.isIOS && !Platform.isMacOS) return true;
+
+    for (int i = 0; i < 10; i++) {
+      final String? apnsToken = await messaging.getAPNSToken();
+      if (apnsToken != null) return true;
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    return false;
   }
 
   /// **Firebase トークンを Firestore に保存**
